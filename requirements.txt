@@ -1,0 +1,16 @@
+langgraph>=0.2.0
+langchain-core>=0.3.0
+langchain-openai>=0.2.0
+fastapi>=0.112.0
+uvicorn[standard]>=0.30.0
+sqlalchemy>=2.0.0
+python-dotenv>=1.0.0
+pydantic>=2.7.0
+
+# Optional DB drivers - uncomment what you need
+psycopg2-binary   # PostgreSQL
+# pymysql           # MySQL
+# pyodbc            # SQL Server
+pandas
+openpyxl
+python-multipart
