@@ -731,10 +731,36 @@ nav{
 .alog-name{font-weight:700;font-size:11px;margin-bottom:1px}
 .alog-text{color:var(--zinc2)}
 
+/* mobile chat/results toggle — hidden on desktop */
+.mtabs{display:none;gap:6px;padding:8px 14px;border-bottom:1px solid var(--ink3);background:var(--ink2)}
+.mtab{flex:1;padding:8px;border-radius:8px;border:1px solid var(--ink3);background:var(--ink3);color:var(--zinc2);font-size:12.5px;font-weight:700;cursor:pointer}
+.mtab.on{background:var(--violet-dim);color:var(--violet-light);border-color:var(--violet-light)}
+
 @media(max-width:680px){
-  .chat-col{width:100%;border-right:none}
-  .result-col{display:none}
+  .mtabs{display:flex}
+  .app-body{flex-direction:column}
+  .chat-col{width:100%;border-right:none;flex:1;min-height:0}
+  .result-col{width:100%;border-top:1px solid var(--ink3)}
+  .app-body.mview-results .chat-col{display:none}
+  .app-body:not(.mview-results) .result-col{display:none}
   .step-item{border-right:none;border-bottom:1px solid var(--ink3)}
+
+  /* vertical icon sidebar becomes a horizontal, scrollable tab strip
+     with always-visible labels (hover tooltips don't work on touch) */
+  .rsidebar{
+    width:100%;height:auto;flex-direction:row;
+    border-right:none;border-bottom:1px solid var(--ink3);
+    overflow-x:auto;padding:6px 8px;justify-content:flex-start;
+  }
+  .rsidebar-top{flex-direction:row;flex:0 0 auto}
+  .rsidebar-div{width:1px;height:24px;margin:0 4px}
+  .rsidebar-feat{margin-top:0;margin-left:4px}
+  .rtab{flex-direction:column;width:auto;min-width:54px;height:46px;gap:2px;border-radius:8px;flex-shrink:0}
+  .rtab[data-tip]::after{
+    content:attr(data-tip);position:static;opacity:1;
+    background:none;border:none;padding:0;
+    font-size:8.5px;font-weight:600;color:inherit;white-space:nowrap;
+  }
 }
 </style>
 </head>
@@ -989,6 +1015,12 @@ LIMIT 5;</code>
       <svg viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
       Answer
     </div>
+  </div>
+
+  <!-- mobile chat/results toggle (only visible on narrow viewports) -->
+  <div class="mtabs" id="mtabs-bar">
+    <button class="mtab on" data-mv="chat" onclick="switchMobileView('chat')">Chat</button>
+    <button class="mtab" data-mv="results" onclick="switchMobileView('results')">Results</button>
   </div>
 
   <!-- body -->
@@ -1358,6 +1390,16 @@ function switchRt(name){
   if(name==='chart'&&resultData) drawChart();
 }
 
+// ── mobile chat/results toggle ─────────────────────────────────────────────
+// On narrow viewports chat and results can't sit side by side, so they're
+// shown as two full-width views switched by this toggle instead of the
+// sidebar being hidden outright.
+function switchMobileView(v){
+  const body=document.querySelector('.app-body');
+  if(body) body.classList.toggle('mview-results', v==='results');
+  document.querySelectorAll('.mtab').forEach(b=>b.classList.toggle('on',b.dataset.mv===v));
+}
+
 // ── pipeline ────────────────────────────────────────────────────────────────
 const PIPE=['retrieve_schema','generate_sql','validate_sql','execute_sql','synthesize_answer'];
 function resetPipe(){PIPE.forEach(id=>setPipe(id,''))}
@@ -1469,6 +1511,24 @@ async function loadProfiles(){
 // ── connect ────────────────────────────────────────────────────────────────
 function setSt(msg,ok){const el=document.getElementById('conn-status');el.textContent=msg;el.className='conn-st '+(ok?'ok':'err')}
 
+// Backend state (engines/schema cache) lives in server memory, not a real
+// database — a restart (redeploy, crash, platform recycle) wipes it even
+// though this tab still holds the old dbId. The backend's error message for
+// that case always contains "please reconnect" (see app/db.py); when we see
+// it, surface a clear explanation and put the connect panel back instead of
+// leaving the chat stuck silently failing on every question.
+function handleErrorDetail(detail){
+  const msg=detail||'Something went wrong.';
+  addBotMsg(`<span style="color:var(--rose)">${esc(msg)}</span>`);
+  if(/please reconnect/i.test(msg)){
+    dbId=null;threadId=null;
+    document.getElementById('send-btn').disabled=true;
+    document.getElementById('db-badge').classList.add('hidden');
+    document.getElementById('conn-panel').classList.remove('hidden');
+    setSt('Session expired — reconnect to continue.',false);
+  }
+}
+
 function onConnected(data,label){
   dbId=data.db_id;threadId=null;
   document.getElementById('conn-panel').classList.add('hidden');
@@ -1549,9 +1609,9 @@ async function ask(){
         else showResult({answer:data.answer,sql:'',columns:[],rows:[]});
         disableSend(false);
       },
-      onError:e=>{rmThinking();addBotMsg(`<span style="color:var(--rose)">${esc(e.detail||'Something went wrong.')}</span>`);disableSend(false)},
+      onError:e=>{rmThinking();handleErrorDetail(e.detail);disableSend(false)},
     });
-  }catch(e){rmThinking();addBotMsg(`<span style="color:var(--rose)">${esc(e.message)}</span>`);disableSend(false)}
+  }catch(e){rmThinking();handleErrorDetail(e.message);disableSend(false)}
 }
 
 async function confirmQuery(){
@@ -1565,9 +1625,9 @@ async function confirmQuery(){
         else{showResult(data)}
         disableSend(false);
       },
-      onError:e=>{rmThinking();addBotMsg(`<span style="color:var(--rose)">${esc(e.detail||'Something went wrong.')}</span>`);disableSend(false)},
+      onError:e=>{rmThinking();handleErrorDetail(e.detail);disableSend(false)},
     });
-  }catch(e){rmThinking();addBotMsg(`<span style="color:var(--rose)">${esc(e.message)}</span>`);disableSend(false)}
+  }catch(e){rmThinking();handleErrorDetail(e.message);disableSend(false)}
 }
 
 function cancelQuery(btn){
@@ -1580,6 +1640,12 @@ function cancelQuery(btn){
 function showResult(data){
   const{answer='',sql='',columns=[],rows=[]}=data;
   addBotMsg(esc(answer)+(columns.length?`<br/><span style="font-size:10.5px;color:var(--zinc);margin-top:3px;display:block">${rows.length} row${rows.length!==1?'s':''} returned</span>`:''));
+
+  // jump to the Answer tab and, on mobile, switch from the Chat view to
+  // the Results view automatically so the answer is actually visible
+  // without the user having to know to tap anything.
+  switchRt('answer');
+  switchMobileView('results');
 
   // answer tab
   document.getElementById('ans-empty').classList.add('hidden');
